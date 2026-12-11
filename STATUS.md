@@ -79,7 +79,7 @@ manual search.
 
 **Interface**
 Light/dark themes following system preference · mobile layout · changelog
-panel · loading skeleton · link previews · usage dashboard at `/usage-page`
+panel · loading skeleton · link previews
 
 **Operations**
 - Multi-model routing across four Gemini models (see below)
