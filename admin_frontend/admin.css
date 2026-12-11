@@ -1,0 +1,30 @@
+:root {
+    color-scheme: light dark;
+    font: 100%/1.5 system-ui, sans-serif;
+    accent-color: #c94e32;
+}
+
+main {
+    max-width: 32rem;
+    margin: clamp(2rem, 10vh, 6rem) auto;
+    padding: 1.5rem;
+    border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas);
+    border-radius: 1rem;
+}
+
+.brand { font-weight: 700; }
+h1 { margin-block: .25rem 1.25rem; }
+
+.button {
+    display: inline-block;
+    padding: .65rem 1rem;
+    border: 1px solid currentColor;
+    border-radius: .5rem;
+    background: CanvasText;
+    color: Canvas;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.button:disabled { opacity: .55; cursor: default; }

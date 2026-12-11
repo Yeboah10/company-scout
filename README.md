@@ -58,6 +58,8 @@ uvicorn backend.main:app --reload
 
 Sign-in, Postgres, Redis, Sentry, Hunter/Apollo contact enrichment, and the Groq/Cerebras/Exa fallbacks are all optional — the app runs with just the two keys above and degrades cleanly without the rest. See `.env.example` for the full list.
 
+The private owner sign-in is off by default. See the [staging setup guide](docs/admin/IMPLEMENTATION_STATUS.md) for database migrations and owner account setup.
+
 ## Project status
 
 The largest open item is the evaluation: `eval/companies.json` defines 24 companies (20 general cases plus 4 regression cases built from real bugs this project shipped) with blind expectations for both scores; 4 have been run in full. Current state, open items, and priority order are tracked in [`BACKLOG.md`](BACKLOG.md). [`UPDATE.md`](UPDATE.md) is a periodic narrative snapshot of what's shipped.

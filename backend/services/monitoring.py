@@ -17,6 +17,7 @@ the inbox with them is how real alerts get ignored.
 """
 
 import os
+from urllib.parse import urlsplit
 
 from backend.config import settings
 
@@ -75,11 +76,20 @@ def _scrub(event, hint):
         settings.google_api_key,
         settings.tavily_api_key,
         settings.hunter_api_key,
+        settings.apollo_api_key,
+        settings.exa_api_key,
+        settings.groq_api_key,
+        settings.cerebras_api_key,
+        settings.resend_api_key,
+        settings.google_client_secret,
+        settings.admin_session_secret,
+        settings.admin_token,
+        settings.session_secret,
+        settings.auth_password,
+        settings.database_url,
         settings.redis_url,
     ]
     secrets = [s for s in secrets if s and len(s) > 8]
-    if not secrets:
-        return event
 
     def clean(obj):
         if isinstance(obj, str):
@@ -93,6 +103,16 @@ def _scrub(event, hint):
         return obj
 
     try:
+        request = event.get("request", {})
+        url = urlsplit(request.get("url", ""))
+        if url.path == "/admin" or url.path.startswith("/admin/"):
+            for key in ("query_string", "data", "cookies", "headers"):
+                request.pop(key, None)
+            request["url"] = url._replace(query="", fragment="").geturl()
+            for exception in event.get("exception", {}).get("values", []):
+                for frame in exception.get("stacktrace", {}).get("frames", []):
+                    frame.pop("vars", None)
+            event.pop("breadcrumbs", None)
         return clean(event)
     except Exception:
         # If scrubbing fails, drop the event rather than risk leaking a key.
