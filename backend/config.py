@@ -52,10 +52,8 @@ class Settings(BaseSettings):
     # an account registered with a work email address.
     apollo_api_key: str = ""
 
-    # Gates the operational pages. A single shared token rather than accounts:
-    # there is one operator, and real auth would mean storing credentials for
-    # no benefit. Left empty the pages stay open, which is what local
-    # development wants.
+    # Accepted for compatibility with older .env files. The legacy usage
+    # routes are retired and this setting no longer grants access.
     admin_token: str = ""
 
     # Postgres. The cache answers "serve this report again quickly"; this

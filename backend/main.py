@@ -1,4 +1,3 @@
-import hmac
 import secrets
 import time
 import traceback
@@ -26,10 +25,8 @@ from backend.services.llm import ModelOverloadedError, QuotaExhaustedError
 from backend.services.search import SearchQuotaExhaustedError
 from backend.services import (
     auth, db, mailer, monitoring, notes, outreach, password_reset,
-    pdf_export, store, tavily_usage, users,
+    pdf_export, store, users,
 )
-from backend.services.apollo import is_configured as apollo_configured
-from backend.services import hunter
 from backend.services.report import brief_to_markdown
 from backend.services.usage import usage
 
@@ -54,14 +51,6 @@ executor = ThreadPoolExecutor(max_workers=2)
 # what the product is for, and a login wall in front of /r/{key} would break
 # the one thing a reader is meant to do with one. The explainer page is public
 # for the same reason: it is how someone decides whether to ask for access.
-#
-# /usage and /usage-page are here too, deliberately: they predate the session
-# login and already carry their own gate — a separate admin token, checked in
-# the route itself, returning 404 rather than 401 so the page does not even
-# admit it exists. Stacking the session wall on top of that would not add
-# security (the token is the real secret either way) and would break the
-# "open the link with ?key= once" flow that page was built around, along
-# with any server-side check of it that has no browser session to carry.
 PUBLIC_PREFIXES = ("/static/", "/r/", "/report/", "/compare")
 PUBLIC_PATHS = {
     "/login", "/signup", "/logout", "/health", "/about", "/favicon.ico",
@@ -453,92 +442,13 @@ async def recent_scouts():
     return JSONResponse(content={"recent": durable or cache.recent()})
 
 
-def _check_admin(request: Request) -> None:
-    """Gate the operational pages behind a single shared token.
-
-    One operator, so accounts and passwords would be machinery without a
-    benefit. Accepts the token from a header or a query parameter, the latter
-    so the page can be opened from a bookmark. Open when no token is set,
-    which is what local development wants.
-    """
-    expected = settings.admin_token
-    if not expected:
-        return
-    supplied = (
-        request.headers.get("x-admin-token")
-        or request.query_params.get("key")
-        or ""
+@app.get("/usage", include_in_schema=False)
+async def retired_usage_api():
+    return JSONResponse(
+        status_code=410,
+        content={"detail": "The legacy usage API has been retired."},
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
-    # Constant-time compare: a plain != leaks the token a character at a time
-    # to anyone willing to measure.
-    if not hmac.compare_digest(supplied, expected):
-        raise HTTPException(status_code=404, detail="Not found")
-
-
-@app.get("/usage")
-async def usage_report(request: Request):
-    _check_admin(request)
-    """What has been spent against each provider's free tier.
-
-    Counted by this process, so a restart loses history and the provider's own
-    console remains the authority. Surfaced anyway: an approximate number you
-    can see beats an exact one behind three separate logins.
-    """
-    models = [
-        settings.llm_model_resolver,
-        settings.llm_model_extractor,
-        settings.llm_model_analyst,
-        settings.llm_model_scorer,
-    ]
-    seen: set[str] = set()
-    ordered = [m for m in models + settings.fallback_models
-               if not (m in seen or seen.add(m))]
-
-    snapshot = usage.snapshot(ordered)
-    snapshot["stages"] = {
-        "resolver": settings.llm_model_resolver,
-        "extractor": settings.llm_model_extractor,
-        "analyst": settings.llm_model_analyst,
-        "scorer": settings.llm_model_scorer,
-    }
-    # Ask Hunter directly rather than reporting our own guess. "Key is set"
-    # and "key works" are different facts, and only the second one is useful
-    # when a lookup silently returns nothing.
-    account = hunter.account()
-    snapshot["hunter"]["configured"] = account["configured"]
-    snapshot["hunter"]["valid"] = account.get("valid")
-    snapshot["hunter"]["reason"] = account.get("reason")
-    if account.get("valid") and account.get("limit"):
-        # Hunter counts searches this process never saw, so prefer its number.
-        # Ours is kept alongside rather than overwritten: when the two differ,
-        # that difference is the only way to tell "Hunter was never called"
-        # from "Hunter was called and their count is stale".
-        snapshot["hunter"]["used_here"] = snapshot["hunter"]["used"]
-        snapshot["hunter"]["used"] = account["used"]
-        snapshot["hunter"]["limit"] = account["limit"]
-        snapshot["hunter"]["remaining"] = max(0, account["limit"] - account["used"])
-        snapshot["hunter"]["authoritative"] = True
-
-    # What actually happened last time, not just what is configured.
-    snapshot["hunter"]["last_lookup"] = hunter.last_lookup()
-
-    snapshot["apollo"]["configured"] = apollo_configured()
-    # Tavily's own number, not ours. Ours said 367 used while Tavily said
-    # 1,205 against a 1,000 limit — a counter that only ever saw this
-    # process's calls, reporting headroom that did not exist.
-    tav = tavily_usage.fetch()
-    if tav.get("available"):
-        snapshot["tavily"]["used"] = tav["used"]
-        snapshot["tavily"]["limit"] = tav["limit"]
-        snapshot["tavily"]["remaining"] = tav["remaining"]
-        snapshot["tavily"]["plan"] = tav.get("plan")
-        snapshot["tavily"]["exhausted"] = tav.get("exhausted")
-        snapshot["tavily"]["authoritative"] = True
-
-    snapshot["accounts"] = users.summary()
-    snapshot["activity"] = store.activity_summary()
-    snapshot["mail"] = {"configured": mailer.is_configured()}
-    return JSONResponse(content=snapshot)
 
 
 @app.get("/login")
@@ -847,9 +757,7 @@ async def capacity():
     a company name, waits, and is told the run failed — which reads as a broken
     site rather than a shared budget.
 
-    Only the count and the reset time. Which models are in use, what else is
-    configured and how much of each provider is left stay behind the admin
-    token; none of that helps a visitor decide whether to search.
+    Return only the count and reset time needed by the search page.
     """
     models = [
         settings.llm_model_resolver,
@@ -867,11 +775,13 @@ async def capacity():
     })
 
 
-@app.get("/usage-page")
-async def usage_page():
-    # The shell is public; the numbers behind it are not. The page asks for
-    # the token and keeps it, so this stays bookmarkable.
-    return FileResponse(str(FRONTEND_DIR / "usage.html"))
+@app.get("/usage-page", include_in_schema=False)
+async def retired_usage_page():
+    return FileResponse(
+        str(FRONTEND_DIR / "usage.html"),
+        status_code=410,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 @app.get("/health")

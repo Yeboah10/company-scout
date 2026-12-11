@@ -129,7 +129,8 @@ zero. Removed; the search link they fell back to is now built directly.
 29 searches per scout became 17.
 
 **F5. Exa key not being picked up.**
-`EXA_API_KEY` is set in Render but `/usage` reports `configured: false` —
+Before the legacy usage API was retired, it reported Exa as unconfigured
+despite `EXA_API_KEY` being set in Render —
 likely a variable-name mismatch. Blocks the search fallback, and therefore
 blocks scouting entirely while Tavily is exhausted.
 
