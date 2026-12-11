@@ -19,12 +19,13 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import settings
 from backend.models.schemas import ScoutRequest, ScoutResponse
 from backend.pipeline.researcher import InsufficientEvidenceError, ResearchPipeline
+from backend.routers import admin
 from backend.services.cache import BriefCache
 from backend.services.jobs import STAGE_LABELS, TOTAL_STAGES, JobStore
 from backend.services.llm import ModelOverloadedError, QuotaExhaustedError
 from backend.services.search import SearchQuotaExhaustedError
 from backend.services import (
-    auth, db, mailer, monitoring, notes, outreach, password_reset,
+    admin_auth, auth, db, mailer, monitoring, notes, outreach, password_reset,
     pdf_export, store, users,
 )
 from backend.services.report import brief_to_markdown
@@ -42,6 +43,7 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+app.include_router(admin.router)
 
 executor = ThreadPoolExecutor(max_workers=2)
 
@@ -69,6 +71,21 @@ async def require_sign_in(request: Request, call_next):
     password and everything behaves exactly as before.
     """
     path = request.url.path
+    if path == "/admin" or path.startswith("/admin/"):
+        if path.rstrip("/") == admin_auth.CALLBACK_PATH:
+            # Keep the OAuth authorization code out of the application's access log.
+            request.state.admin_callback_query = request.query_params
+            request.scope["query_string"] = b""
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+            "base-uri 'none'; form-action 'self'"
+        )
+        return response
     public = path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)
 
     if not public and not auth.is_signed_in(request):

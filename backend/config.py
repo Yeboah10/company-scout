@@ -56,6 +56,15 @@ class Settings(BaseSettings):
     # routes are retired and this setting no longer grants access.
     admin_token: str = ""
 
+    admin_enabled: bool = False
+    admin_owner_email: str = ""
+    admin_owner_google_sub: str = ""
+    admin_session_secret: str = ""
+    admin_session_ttl_minutes: int = 480
+    admin_session_idle_minutes: int = 30
+    admin_allowed_origin: str = ""
+    admin_google_redirect_uri: str = ""
+
     # Postgres. The cache answers "serve this report again quickly"; this
     # answers "what did this company look like last month", which a cache with
     # a seven-day expiry structurally cannot.
