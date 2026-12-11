@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from google.auth import crypt, jwt
 
+from backend import admin_identity
 from backend.config import settings
 from backend.main import app
 from backend.migrate import apply_migrations
@@ -106,6 +107,23 @@ def test_admin_monitoring_omits_callback_and_session_data(owner_config):
     assert event["request"] == {"url": ORIGIN + CALLBACK}
     assert "private" not in json.dumps(event)
     assert "[redacted]" in json.dumps(event)
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_owner_provisioning_outputs_only_a_verified_subject(monkeypatch, capsys, verified):
+    inputs = iter(["test-client", "owner@example.test"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+    monkeypatch.setattr(admin_identity, "getpass", lambda _: "id-token-fixture")
+    monkeypatch.setattr(admin_identity, "verified_claims", lambda *_: {
+        "sub": "test-owner", "email": "owner@example.test", "email_verified": verified,
+    })
+    if verified:
+        admin_identity.main()
+        assert capsys.readouterr().out == "ADMIN_OWNER_GOOGLE_SUB=test-owner\n"
+    else:
+        with pytest.raises(SystemExit, match="did not match"):
+            admin_identity.main()
+        assert not capsys.readouterr().out
 
 
 @pytest.fixture(scope="module")

@@ -3,17 +3,25 @@ from pathlib import Path
 
 import pytest
 
-from backend.migrate import MIGRATIONS, MigrationError, apply_migrations
+from backend.migrate import MIGRATIONS, MigrationError, apply_migrations, main
 from backend.services import db, store, users
 
 
-def test_clean_migrations_and_repeat(admin_db):
+def test_clean_migrations_and_repeat(admin_db, capsys):
     assert apply_migrations() == [file.name for file in sorted(MIGRATIONS.glob("*.sql"))]
     assert apply_migrations() == []
+    main()
+    assert capsys.readouterr().out == "No pending migrations.\n"
     with db.connect() as conn:
         assert conn.execute("SELECT to_regclass('notes'), to_regclass('admin_sessions')").fetchone() == (
             "notes", "admin_sessions",
         )
+
+
+def test_migration_command_requires_database(monkeypatch):
+    monkeypatch.setattr(db, "is_configured", lambda: False)
+    with pytest.raises(SystemExit, match="DATABASE_URL is required"):
+        main()
 
 
 def test_migrating_legacy_rows_preserves_reports_and_unknown_users(admin_db):
